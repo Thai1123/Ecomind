@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Lịch sử dự đoán - EcoMind</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        /* Container chỉnh để nhìn thấy nền */
+        .container {
+            background: rgba(0, 0, 0, 0.6);
+            width: 80%;
+            max-width: 900px;
+            margin: 5% auto;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 0 25px rgba(0, 255, 136, 0.5);
+            color: #fff;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            color: #fff;
+        }
+
+        th, td {
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: 8px;
+            text-align: center;
+        }
+
+        th {
+            background-color: rgba(0,0,0,0.4);
+        }
+
+        img {
+            max-width: 100px;
+            max-height: 100px;
+            border-radius: 6px;
+        }
+
+        a.back-btn {
+            display: inline-block;
+            margin-top: 10px;
+            padding: 8px 16px;
+            background: #00bcd4;
+            color: white;
+            text-decoration: none;
+            border-radius: 6px;
+            font-weight: bold;
+        }
+
+        a.back-btn:hover {
+            background: #00acc1;
+        }
+    </style>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="brand">
+            <span class="logo">🌱 EcoMind</span>
+            <small>Quản lý lịch sử dự đoán</small>
+        </div>
+        <div class="nav-actions">
+            <a href="{{ url_for('home') }}" class="nav-link">🏠 Trang chủ</a>
+            {% if current_user %}
+            <span class="user-pill">👋 {{ current_user.full_name }}</span>
+            {% endif %}
+            <a href="{{ url_for('logout') }}" class="nav-link outline">Đăng xuất</a>
+        </div>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+    <div class="flash-stack">
+        {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div class="container">
+        <h1>🕒 Lịch sử dự đoán</h1>
+        <a href="{{ url_for('home') }}" class="back-btn">🏠 Quay lại trang chủ</a>
+
+        {% if records %}
+        <table>
+            <tr>
+                <th>Ảnh</th>
+                <th>Loại rác (ngắn)</th>
+                <th>Loại rác (dài)</th>
+                <th>Độ tin cậy (%)</th>
+                <th>Thời gian</th>
+            </tr>
+            {% for r in records %}
+            <tr>
+                <td><img src="{{ url_for('static', filename='uploads/' + r[0]) }}" alt="ảnh"></td>
+                <td>{{ r[1] }}</td>
+                <td>{{ r[2] }}</td>
+                <td>{{ r[3]|round(2) }}</td>
+                <td>{{ r[4] }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <p style="text-align:center; margin-top:20px;">Chưa có lịch sử dự đoán nào.</p>
+        {% endif %}
+    </div>
+</body>
+</html>

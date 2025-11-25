@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Đăng ký - EcoMind</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-body">
+    <div class="auth-glow"></div>
+    <div class="auth-wrapper">
+        <div class="auth-card">
+            <div class="auth-brand">
+                <span class="logo">🌱 EcoMind</span>
+                <p>Tạo tài khoản để lưu lịch sử và đồng bộ trải nghiệm phân loại rác</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=True) %}
+            {% if messages %}
+            <div class="flash-stack">
+                {% for category, message in messages %}
+                <div class="flash {{ category }}">{{ message }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            <form method="POST" class="auth-form">
+                <label for="full_name">Họ và tên</label>
+                <input
+                    type="text"
+                    name="full_name"
+                    id="full_name"
+                    class="auth-input"
+                    placeholder="Nguyễn Văn A"
+                    value="{{ form_data.get('full_name', '') }}"
+                    required
+                >
+
+                <label for="email">Email</label>
+                <input
+                    type="email"
+                    name="email"
+                    id="email"
+                    class="auth-input"
+                    placeholder="email@ecomind.com"
+                    value="{{ form_data.get('email', '') }}"
+                    required
+                >
+
+                <label for="password">Mật khẩu</label>
+                <input
+                    type="password"
+                    name="password"
+                    id="password"
+                    class="auth-input"
+                    minlength="6"
+                    placeholder="Tối thiểu 6 ký tự"
+                    required
+                >
+
+                <label for="confirm_password">Xác nhận mật khẩu</label>
+                <input
+                    type="password"
+                    name="confirm_password"
+                    id="confirm_password"
+                    class="auth-input"
+                    minlength="6"
+                    placeholder="Nhập lại mật khẩu"
+                    required
+                >
+
+                <button type="submit" class="auth-submit">Tạo tài khoản</button>
+            </form>
+
+            <p class="auth-helper">
+                Đã có tài khoản?
+                <a href="{{ url_for('login') }}">Đăng nhập</a>
+            </p>
+
+            <a href="{{ url_for('home') }}" class="ghost-link">⬅️ Về trang chủ</a>
+        </div>
+    </div>
+</body>
+</html>
+

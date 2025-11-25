@@ -1,0 +1,3 @@
+Tải ảnh hoặc chụp ảnh O/R,Kết quả dự đoán,timestamp
+,"{""label"": null, ""confidences"": null}",2025-11-05 22:21:59.153080
+.gradio\flagged\Tải ảnh hoặc chụp ảnh OR\0d2f7ef8f1ca5bc9003c\hc1.jpg,"{""label"": ""O"", ""confidences"": [{""label"": ""O"", ""confidence"": 0.9999996883970823}, {""label"": ""R"", ""confidence"": 3.1160291769083415e-07}]}",2025-11-05 22:22:09.418989

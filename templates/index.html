@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>EcoMind - Phân loại rác thải</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        /* Chỉ giữ style riêng, không đè background body */
+        .btn-history, .camera-controls, button { cursor:pointer; }
+        .preview-img { max-width:300px; display:block; margin:10px auto; border-radius:6px; border: 3px solid #00ff88; box-shadow: 0 0 20px rgba(0,255,136,0.6);}
+        .result-box { background: rgba(255,255,255,0.15); padding:15px; border-radius:6px; margin-top:15px; color:#fff; }
+        .guide-box { background: rgba(0,0,0,0.65); padding:10px; border-radius:6px; margin-top:10px; color:#fff; border:1px solid #00ff88; }
+        .btn-action { display:inline-block; margin-top:5px; padding:6px 12px; text-decoration:none; border-radius:4px; color:white; }
+        .recycle-btn { background:#00e676; }
+        .compost-btn { background:#ffc107; color:#000; }
+        .container { background: rgba(0,0,0,0.8); max-width:800px; margin:30px auto; padding:20px; border-radius:8px; box-shadow:0 0 25px rgba(0,255,136,0.5); }
+        h1, p { color: #fff; text-align:center; }
+        
+        /* Chatbot Styles */
+        .chatbot-container {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 350px;
+            height: 500px;
+            background: rgba(0, 0, 0, 0.95);
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.6);
+            display: none;
+            flex-direction: column;
+            z-index: 1000;
+            border: 2px solid #00ff88;
+        }
+        .chatbot-container.active {
+            display: flex;
+        }
+        .chatbot-header {
+            background: linear-gradient(135deg, #00ff88, #00bcd4);
+            padding: 15px;
+            border-radius: 15px 15px 0 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #000;
+            font-weight: bold;
+        }
+        .chatbot-toggle {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, #00ff88, #00bcd4);
+            border-radius: 50%;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 255, 136, 0.5);
+            font-size: 24px;
+            z-index: 999;
+            transition: transform 0.3s;
+        }
+        .chatbot-toggle:hover {
+            transform: scale(1.1);
+        }
+        .chatbot-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .chatbot-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chatbot-messages::-webkit-scrollbar-thumb {
+            background: #00ff88;
+            border-radius: 3px;
+        }
+        .message {
+            padding: 10px 15px;
+            border-radius: 12px;
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+        .message.user {
+            background: #00bcd4;
+            color: #000;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+        }
+        .message.bot {
+            background: rgba(0, 255, 136, 0.2);
+            color: #fff;
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            border: 1px solid #00ff88;
+        }
+        .chatbot-input-area {
+            padding: 15px;
+            border-top: 1px solid #00ff88;
+            display: flex;
+            gap: 10px;
+        }
+        .chatbot-input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #00ff88;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            outline: none;
+        }
+        .chatbot-input::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+        .chatbot-send {
+            padding: 10px 20px;
+            background: #00ff88;
+            color: #000;
+            border: none;
+            border-radius: 20px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .chatbot-send:hover {
+            background: #00e676;
+        }
+        .chatbot-send:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <nav class="top-nav">
+        <div class="brand">
+            <span class="logo">🌱 EcoMind</span>
+            <small>AI phân loại rác thân thiện môi trường</small>
+        </div>
+        <div class="nav-actions">
+            <a href="{{ url_for('history') }}" class="nav-link">📜 Lịch sử</a>
+            {% if current_user %}
+            <span class="user-pill">👋 {{ current_user.full_name }}</span>
+            {% endif %}
+            <a href="{{ url_for('logout') }}" class="nav-link outline">Đăng xuất</a>
+        </div>
+    </nav>
+
+    {% with messages = get_flashed_messages(with_categories=True) %}
+    {% if messages %}
+    <div class="flash-stack">
+        {% for category, message in messages %}
+        <div class="flash {{ category }}">{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div class="container">
+        <h1>Chào {{ current_user.full_name if current_user else "bạn" }} 👋</h1>
+        <p>Hãy tải ảnh hoặc bật camera để EcoMind giúp bạn phân loại rác chính xác và nhanh chóng.</p>
+
+        {% if stats %}
+        <section class="stats-panel">
+            <div class="stats-grid">
+                <div class="stat-card glass">
+                    <p class="stat-label">Tổng rác hôm nay</p>
+                    <h2>{{ stats.today_total }}</h2>
+                    <div class="stat-meta">
+                        <span class="stat-pill">🌱 O: {{ stats.today_percentages["O"] }}%</span>
+                        <span class="stat-pill">♻️ R: {{ stats.today_percentages["R"] }}%</span>
+                    </div>
+                </div>
+                <div class="stat-card glass">
+                    <p class="stat-label">Tổng rác tháng này</p>
+                    <h2>{{ stats.month_total }}</h2>
+                    <div class="stat-meta">
+                        <span class="stat-pill">🌱 O: {{ stats.month_percentages["O"] }}%</span>
+                        <span class="stat-pill">♻️ R: {{ stats.month_percentages["R"] }}%</span>
+                    </div>
+                </div>
+                <div class="stat-card glass highlight">
+                    <p class="stat-label">Mẹo nhanh</p>
+                    <p class="stat-tip">Rửa sạch vật liệu tái chế giúp tăng tỷ lệ tái chế thành công.</p>
+                </div>
+            </div>
+
+            <div class="insight-grid">
+                <div class="chart-card glass">
+                    <div class="card-head">
+                        <h3>Biểu đồ phân bố</h3>
+                        <small>Thống kê tổng hợp</small>
+                    </div>
+                    <div id="classificationChart"></div>
+                    {% if stats.chart_empty %}
+                    <small class="chart-hint">Bạn chưa có dữ liệu nào, biểu đồ sẽ tự động cập nhật sau khi bạn phân loại ảnh đầu tiên.</small>
+                    {% endif %}
+                </div>
+                <div class="video-card glass">
+                    <div class="card-head">
+                        <h3>Video phân loại rác</h3>
+                        <small>Hướng dẫn nhanh (YouTube)</small>
+                    </div>
+                    <div class="video-wrapper">
+                        <iframe
+                            src="https://www.youtube.com/embed/1ON-Mp89oJI"
+                            title="Hướng dẫn phân loại rác"
+                            frameborder="0"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                            allowfullscreen
+                        ></iframe>
+                    </div>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        <!-- Form Upload -->
+        <form id="uploadForm" enctype="multipart/form-data" style="text-align:center; margin-top:15px;">
+            <input type="file" id="fileInput" name="file" accept="image/*" required>
+            <button type="submit">🧠 Dự đoán (Từ File)</button>
+        </form>
+
+        <!-- Camera -->
+        <div style="text-align:center; margin-top:15px;">
+            <button id="toggleCameraBtn" class="camera-controls">📸 Bật Camera</button>
+        </div>
+        <div id="video-area" style="display:none; text-align:center; margin-top:10px;">
+            <video id="webcam" autoplay playsinline width="320" height="240" style="border:1px solid #00ff88; border-radius:12px;"></video>
+            <br>
+            <button id="captureBtn">📸 Chụp và Dự đoán</button>
+        </div>
+
+        <!-- Canvas ẩn -->
+        <canvas id="canvas" style="display:none;"></canvas>
+
+        <!-- Preview ảnh -->
+        <div id="image-preview-container" style="display:none; text-align:center;">
+            <h4>Ảnh đã gửi:</h4>
+            <img id="image-preview" class="preview-img" alt="Ảnh đã chụp/upload">
+        </div>
+
+        <!-- Kết quả dự đoán -->
+        <div id="result" class="result-box">
+            <h3>Kết quả sẽ hiển thị tại đây</h3>
+        </div>
+
+        <div class="smart-guide-wrapper">
+            <div class="guide-request glass">
+                <label for="objectHint" style="text-align:left; font-weight:600;">Mô tả vật dụng (càng cụ thể càng tốt)</label>
+                <div class="guide-request-input">
+                    <input type="text" id="objectHint" placeholder="Ví dụ: chai nhựa 1.5L, hộp sữa giấy, vỏ chuối...">
+                    <button type="button" id="guideBtn" disabled>🤖 Hướng dẫn tái chế</button>
+                </div>
+                <small>Nhập mô tả để AI đưa ra hướng dẫn tùy biến theo từng vật dụng.</small>
+            </div>
+
+            <div class="smart-guide glass" id="smartGuide" style="display:none;">
+                <div class="card-head">
+                    <h3>AI Hướng dẫn tái chế thông minh</h3>
+                    <small id="smartGuideStatus"></small>
+                </div>
+                <div class="guide-grid" id="smartGuideBody"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chatbot Toggle Button -->
+    <button class="chatbot-toggle" id="chatbotToggle" title="Mở chatbot">💬</button>
+
+    <!-- Chatbot Container -->
+    <div class="chatbot-container" id="chatbotContainer">
+        <div class="chatbot-header">
+            <span>🤖 EcoMind Chatbot</span>
+            <button id="chatbotClose" style="background:none; border:none; font-size:20px; cursor:pointer; color:#000;">✕</button>
+        </div>
+        <div class="chatbot-messages" id="chatbotMessages">
+            <div class="message bot">
+                👋 Xin chào! Tôi là trợ lý AI của EcoMind. Tôi có thể giúp bạn về phân loại rác thải, bảo vệ môi trường và nhiều chủ đề khác. Hãy hỏi tôi bất cứ điều gì!
+            </div>
+        </div>
+        <div class="chatbot-input-area">
+            <input type="text" class="chatbot-input" id="chatbotInput" placeholder="Nhập câu hỏi của bạn..." autocomplete="off">
+            <button class="chatbot-send" id="chatbotSend">Gửi</button>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById("uploadForm");
+        const fileInput = document.getElementById("fileInput");
+        const resultDiv = document.getElementById("result");
+        const toggleCameraBtn = document.getElementById("toggleCameraBtn");
+        const videoArea = document.getElementById("video-area");
+        const video = document.getElementById("webcam");
+        const captureBtn = document.getElementById("captureBtn");
+        const canvas = document.getElementById("canvas");
+        const imagePreview = document.getElementById("image-preview");
+        const imagePreviewContainer = document.getElementById("image-preview-container");
+        const guideBtn = document.getElementById("guideBtn");
+        const objectHintInput = document.getElementById("objectHint");
+        const smartGuide = document.getElementById("smartGuide");
+        const smartGuideBody = document.getElementById("smartGuideBody");
+        const smartGuideStatus = document.getElementById("smartGuideStatus");
+        let mediaStream = null;
+        let lastPrediction = null;
+
+        fileInput.addEventListener("change", () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+            imagePreview.src = URL.createObjectURL(file);
+            imagePreviewContainer.style.display = "block";
+        });
+
+        async function sendPrediction(formData) {
+            resultDiv.innerHTML = "<p>⏳ Đang xử lý...</p>";
+            lastPrediction = null;
+            guideBtn.disabled = true;
+            smartGuide.style.display = "none";
+            smartGuideBody.innerHTML = "";
+            smartGuideStatus.textContent = "";
+            try {
+                const response = await fetch("/predict", { method: "POST", body: formData });
+                const data = await response.json();
+                if (data.error) {
+                    resultDiv.innerHTML = `<p style="color:red;">Lỗi: ${data.error}</p>`;
+                    return;
+                }
+                showResult(data);
+            } catch {
+                resultDiv.innerHTML = `<p style="color:red;">Lỗi kết nối server!</p>`;
+            }
+        }
+
+        function showResult(data) {
+            const { label_long, label_short, confidence } = data;
+            lastPrediction = data;
+            let color="#00e676", icon="♻️", guideText="", actionLink="";
+            if(label_short==="R"){
+                guideText="Vui lòng rửa sạch, làm khô và loại bỏ nhãn mác trước khi vứt. Tái chế đúng cách giúp bảo vệ môi trường.";
+                actionLink=`<a href="https://www.google.com/maps/search/điểm+thu+gom+rác+tái+chế" target="_blank" class="btn-action recycle-btn">📍 Tìm điểm tái chế gần nhất</a>`;
+            } else {
+                color="#ffc107"; icon="🌱";
+                guideText="Rác hữu cơ có thể được tận dụng để ủ phân tại nhà, tạo nguồn phân bón tự nhiên cho cây trồng.";
+                actionLink=`<a href="https://www.youtube.com/results?search_query=cách+ủ+phân+tại+nhà+đơn+giản" target="_blank" class="btn-action compost-btn">▶️ Xem cách ủ phân</a>`;
+            }
+            resultDiv.innerHTML = `
+                <h3>✅ Dự đoán thành công:</h3>
+                <p style="font-size:20px;"><b>Loại rác:</b> <span style="color:${color}">${icon} ${label_long}</span></p>
+                <p>Độ tin cậy: ${confidence}%</p>
+                <div class="guide-box">
+                    <p style="color:${color}; font-weight:bold;">Hướng dẫn:</p>
+                    <p>${guideText}</p>
+                    <div style="margin-top:10px;">${actionLink}</div>
+                </div>
+            `;
+
+            guideBtn.disabled = false;
+            smartGuide.style.display = "none";
+            smartGuideBody.innerHTML = "";
+            smartGuideStatus.textContent = "";
+        }
+
+        form.addEventListener("submit", async e => {
+            e.preventDefault();
+            if(!fileInput.files.length) return alert("Vui lòng chọn file!");
+            if(mediaStream) toggleCameraBtn.click();
+            const file = fileInput.files[0];
+            const formData = new FormData();
+            formData.append("file", file);
+            await sendPrediction(formData);
+        });
+
+        toggleCameraBtn.addEventListener("click", () => {
+            if(!mediaStream){
+                navigator.mediaDevices.getUserMedia({ video:true })
+                .then(stream=>{
+                    mediaStream=stream;
+                    video.srcObject=stream;
+                    video.play();
+                    videoArea.style.display='block';
+                    toggleCameraBtn.textContent='❌ Tắt Camera';
+                    imagePreviewContainer.style.display='none';
+                    resultDiv.innerHTML="<h3>Kết quả sẽ hiển thị tại đây</h3>";
+                }).catch(()=>alert("Không thể truy cập camera!"));
+                return;
+            }
+            mediaStream.getTracks().forEach(track=>track.stop());
+            mediaStream=null;
+            videoArea.style.display='none';
+            toggleCameraBtn.textContent='📸 Bật Camera';
+        });
+
+        captureBtn.addEventListener("click", ()=>{
+            if(!mediaStream || video.paused) return alert("Vui lòng bật camera!");
+            video.pause();
+            canvas.width=video.videoWidth;
+            canvas.height=video.videoHeight;
+            const ctx=canvas.getContext("2d");
+            ctx.drawImage(video,0,0,canvas.width,canvas.height);
+            canvas.toBlob(async blob=>{
+                const formData=new FormData();
+                formData.append("file", blob,"capture.jpg");
+                imagePreview.src=URL.createObjectURL(blob);
+                imagePreviewContainer.style.display="block";
+                await sendPrediction(formData);
+            },"image/jpeg",0.9);
+        });
+
+        guideBtn.addEventListener("click", async () => {
+            if (!lastPrediction) {
+                return alert("Vui lòng thực hiện phân loại trước khi xin hướng dẫn.");
+            }
+
+            guideBtn.disabled = true;
+            const originalLabel = guideBtn.textContent;
+            guideBtn.textContent = "🤖 Đang phân tích...";
+            smartGuide.style.display = "block";
+            smartGuideStatus.textContent = "Đang phân tích vật dụng...";
+            smartGuideBody.innerHTML = "";
+
+            try {
+                const response = await fetch("/recycle-guide", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        label_short: lastPrediction.label_short,
+                        label_long: lastPrediction.label_long,
+                        object_hint: objectHintInput.value.trim()
+                    })
+                });
+
+                const data = await response.json();
+                if (!response.ok || data.error) {
+                    throw new Error(data.error || "Không thể tạo hướng dẫn.");
+                }
+                renderSmartGuide(data.guide);
+            } catch (error) {
+                smartGuideStatus.textContent = error.message || "AI gặp sự cố, hãy thử lại.";
+            } finally {
+                guideBtn.disabled = false;
+                guideBtn.textContent = originalLabel;
+            }
+        });
+
+        function renderSmartGuide(guide = {}) {
+            const sections = [
+                { key: "loai_vat_lieu", label: "Loại vật liệu", icon: "🔎" },
+                { key: "chi_dan_boc_nhan", label: "Bóc nhãn / tháo rời", icon: "🏷️" },
+                { key: "kha_nang_tai_che", label: "Khả năng tái chế", icon: "♻️" },
+                { key: "goi_y_thung", label: "Nên bỏ vào đâu", icon: "🗑️" },
+                { key: "huong_dan_lam_sach", label: "Cách làm sạch", icon: "🧼" },
+                { key: "goi_y_tai_su_dung", label: "Gợi ý tái sử dụng", icon: "💡" },
+            ];
+
+            const html = sections.map(section => {
+                return `
+                    <div class="guide-item">
+                        <h4>${section.icon} ${section.label}</h4>
+                        <p>${guide[section.key] || "Đang cập nhật..."}</p>
+                    </div>
+                `;
+            }).join("");
+
+            smartGuideBody.innerHTML = html;
+            smartGuideStatus.textContent = "Đã sẵn sàng ✔️";
+        }
+
+        // 🔹 Chatbot functionality
+        const chatbotToggle = document.getElementById("chatbotToggle");
+        const chatbotContainer = document.getElementById("chatbotContainer");
+        const chatbotClose = document.getElementById("chatbotClose");
+        const chatbotMessages = document.getElementById("chatbotMessages");
+        const chatbotInput = document.getElementById("chatbotInput");
+        const chatbotSend = document.getElementById("chatbotSend");
+
+        chatbotToggle.addEventListener("click", () => {
+            chatbotContainer.classList.toggle("active");
+            if (chatbotContainer.classList.contains("active")) {
+                chatbotInput.focus();
+            }
+        });
+
+        chatbotClose.addEventListener("click", () => {
+            chatbotContainer.classList.remove("active");
+        });
+
+        function addMessage(text, isUser = false) {
+            const messageDiv = document.createElement("div");
+            messageDiv.className = `message ${isUser ? "user" : "bot"}`;
+            messageDiv.textContent = text;
+            chatbotMessages.appendChild(messageDiv);
+            chatbotMessages.scrollTop = chatbotMessages.scrollHeight;
+        }
+
+        async function sendChatMessage() {
+            const message = chatbotInput.value.trim();
+            if (!message) return;
+
+            addMessage(message, true);
+            chatbotInput.value = "";
+            chatbotSend.disabled = true;
+            chatbotSend.textContent = "Đang gửi...";
+
+            try {
+                const response = await fetch("/chat", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ message: message })
+                });
+
+                const data = await response.json();
+                
+                if (data.error) {
+                    addMessage(`❌ Lỗi: ${data.error}`);
+                } else {
+                    addMessage(data.message);
+                }
+            } catch (error) {
+                addMessage("❌ Lỗi kết nối server. Vui lòng thử lại sau.");
+            } finally {
+                chatbotSend.disabled = false;
+                chatbotSend.textContent = "Gửi";
+                chatbotInput.focus();
+            }
+        }
+
+        chatbotSend.addEventListener("click", sendChatMessage);
+        chatbotInput.addEventListener("keypress", (e) => {
+            if (e.key === "Enter") {
+                sendChatMessage();
+            }
+        });
+    </script>
+
+    {% if chart_spec %}
+    <script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+    <script>
+        const chartSpec = {{ chart_spec|safe }};
+        vegaEmbed("#classificationChart", chartSpec, { actions: false }).catch(console.error);
+    </script>
+    {% endif %}
+</body>
+</html>
